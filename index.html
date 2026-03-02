@@ -9,96 +9,93 @@
         :root {
             --bg: #0f172a;
             --card-bg: #1e293b;
-            --accent: #ef4444; /* Merah sesuai identitas NL */
+            --accent: #ef4444; 
             --text-primary: #f8fafc;
             --text-secondary: #94a3b8;
-            --status-bg: #334155;
         }
 
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
         
         body { 
-            font-family: 'Inter', -apple-system, sans-serif; 
+            font-family: 'Segoe UI', sans-serif; 
             background: var(--bg); 
             color: var(--text-primary);
             margin: 0;
             padding: 15px;
-            line-height: 1.5;
         }
 
-        .container { max-width: 800px; margin: auto; }
+        .container { max-width: 600px; margin: auto; }
 
-        /* Header Desain */
         header {
             padding: 20px 0;
             text-align: center;
-            border-bottom: 2px solid var(--card-bg);
+            border-bottom: 1px solid #334155;
             margin-bottom: 20px;
         }
 
-        header h1 { 
-            margin: 0; 
-            font-size: 22px; 
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            color: var(--accent);
-        }
+        header h1 { margin: 0; font-size: 20px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
 
-        /* Search Bar Sederhana */
         .search-box {
             width: 100%;
-            padding: 12px 20px;
+            padding: 12px;
             background: var(--card-bg);
             border: 1px solid #334155;
-            border-radius: 12px;
+            border-radius: 10px;
             color: white;
             margin-bottom: 20px;
             font-size: 16px;
+            outline: none;
         }
+        .search-box:focus { border-color: var(--accent); }
 
-        /* Card Layout untuk HP */
-        .asset-list { display: grid; gap: 12px; }
+        .asset-list { display: grid; gap: 10px; }
 
         .asset-card {
             background: var(--card-bg);
-            padding: 16px;
-            border-radius: 16px;
+            padding: 15px;
+            border-radius: 12px;
             border-left: 4px solid var(--accent);
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            transition: transform 0.2s;
+            animation: fadeIn 0.5s ease;
         }
 
-        .asset-card:active { transform: scale(0.98); }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
 
-        .card-header { display: flex; justify-content: space-between; align-items: flex-start; }
+        .card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
 
-        .asset-name { font-weight: 700; font-size: 16px; color: var(--text-primary); }
+        .asset-name { font-weight: bold; font-size: 15px; flex: 1; padding-right: 10px; }
         
-        .asset-date { font-size: 12px; color: var(--text-secondary); }
+        .asset-date { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
 
-        .badge-row { display: flex; gap: 8px; margin-top: 5px; }
+        .badges { display: flex; gap: 6px; }
 
         .badge {
-            font-size: 11px;
-            padding: 4px 10px;
-            border-radius: 6px;
-            font-weight: 600;
-            background: var(--status-bg);
+            font-size: 10px;
+            padding: 3px 8px;
+            border-radius: 4px;
+            background: #334155;
             color: #cbd5e1;
+            font-weight: 600;
         }
 
-        .badge-jenis { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+        .badge-important { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
 
-        .loading-spinner {
+        .loading { text-align: center; padding: 40px; color: var(--text-secondary); font-size: 14px; }
+        
+        .live-indicator {
+            font-size: 10px;
+            color: #22c55e;
             text-align: center;
-            padding: 40px;
-            color: var(--text-secondary);
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
         }
-
-        /* Utility */
-        .hidden { display: none; }
+        .dot { width: 6px; height: 6px; background: #22c55e; border-radius: 50%; animation: blink 1s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
     </style>
 </head>
 <body>
@@ -108,74 +105,80 @@
         <h1>Daftar Asset Konten NL</h1>
     </header>
 
+    <div class="live-indicator"><span class="dot"></span> Sistem Update Otomatis Aktif</div>
+
     <input type="text" id="searchInput" class="search-box" placeholder="Cari nama aset..." onkeyup="filterData()">
 
-    <div id="loader" class="loading-spinner">Mempersiapkan data...</div>
+    <div id="loader" class="loading">Menghubungkan ke database...</div>
 
-    <div id="assetList" class="asset-list">
-        </div>
+    <div id="assetList" class="asset-list"></div>
 </div>
 
 <script>
-    const csvUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTmt4KLlhB5NE6FVkz7XNEJ6Gi0rIzk0sROTWUINXl9w3ZBqW0oGbT1mnpf695F7RlUXpnOcAA10kQd/pub?gid=0&single=true&output=csv';
+    // Link CSV dari Google Sheets Anda
+    const baseCsvUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTmt4KLlhB5NE6FVkz7XNEJ6Gi0rIzk0sROTWUINXl9w3ZBqW0oGbT1mnpf695F7RlUXpnOcAA10kQd/pub?gid=0&single=true&output=csv';
     let allData = [];
 
-    async function loadData() {
+    async function loadData(isSilent = false) {
         try {
-            const response = await fetch(csvUrl);
+            // Menambahkan timestamp agar browser selalu mengambil data terbaru tanpa cache
+            const fetchUrl = baseCsvUrl + '&t=' + new Date().getTime();
+            const response = await fetch(fetchUrl, { cache: "no-cache" });
             const csvText = await response.text();
             
             Papa.parse(csvText, {
                 header: true,
                 skipEmptyLines: true,
                 complete: function(results) {
-                    allData = results.data;
-                    renderData(allData);
+                    // Hanya update tampilan jika ada perubahan data agar tidak berkedip
+                    if (JSON.stringify(allData) !== JSON.stringify(results.data)) {
+                        allData = results.data;
+                        renderData(allData);
+                    }
+                    document.getElementById('loader').style.display = 'none';
                 }
             });
         } catch (error) {
-            document.getElementById('loader').innerText = "Gagal memuat data.";
+            if(!isSilent) document.getElementById('loader').innerText = "Koneksi terputus, mencoba lagi...";
         }
     }
 
     function renderData(data) {
         const container = document.getElementById('assetList');
-        const loader = document.getElementById('loader');
+        const query = document.getElementById('searchInput').value.toLowerCase();
         container.innerHTML = '';
         
         data.forEach(item => {
             const konten = item['Konten'] || Object.values(item)[0];
-            if(konten && konten.trim() !== "") {
+            if(konten && konten.trim() !== "" && konten.toLowerCase().includes(query)) {
                 const card = document.createElement('div');
                 card.className = 'asset-card';
                 card.innerHTML = `
-                    <div class="card-header">
+                    <div class="card-top">
                         <div class="asset-name">${konten}</div>
                         <div class="asset-date">${item['Tanggal postingan'] || ''}</div>
                     </div>
-                    <div class="badge-row">
-                        <span class="badge badge-jenis">${item['Jenis'] || 'Aset'}</span>
-                        <span class="badge">${item['Status'] || 'Pending'}</span>
+                    <div class="badges">
+                        <span class="badge badge-important">${item['Jenis'] || 'Aset'}</span>
+                        <span class="badge">${item['Status'] || 'Ready'}</span>
                     </div>
                 `;
                 container.appendChild(card);
             }
         });
-        
-        loader.classList.add('hidden');
     }
 
     function filterData() {
-        const query = document.getElementById('searchInput').value.toLowerCase();
-        const filtered = allData.filter(item => {
-            const nama = (item['Konten'] || '').toLowerCase();
-            return nama.includes(query);
-        });
-        renderData(filtered);
-        document.getElementById('loader').classList.add('hidden');
+        renderData(allData);
     }
 
-    window.onload = loadData;
+    // Jalankan pertama kali
+    loadData();
+
+    // Jalankan otomatis setiap 30 detik tanpa refresh halaman
+    setInterval(() => {
+        loadData(true);
+    }, 30000); 
 </script>
 
 </body>
