@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>NL Asset Dashboard - Realtime</title>
+    <title>NL Asset Dashboard - Stable Version</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
     <style>
         :root {
@@ -49,7 +49,7 @@
             border-radius: 20px;
         }
         .dot { width: 8px; height: 8px; background: #22c55e; border-radius: 50%; animation: blink 0.8s infinite; }
-        @keyframes blink { 0% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } 100% { opacity: 1; transform: scale(1); } }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
 
         .search-box {
             width: 100%;
@@ -71,12 +71,6 @@
             border-radius: 12px;
             border-left: 5px solid var(--accent);
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-            animation: slideIn 0.3s ease;
-        }
-
-        @keyframes slideIn {
-            from { opacity: 0; transform: translateX(-10px); }
-            to { opacity: 1; transform: translateX(0); }
         }
 
         .card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
@@ -91,7 +85,6 @@
             background: #334155;
             color: #cbd5e1;
             font-weight: 600;
-            text-transform: uppercase;
         }
         .badge-type { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
 
@@ -106,23 +99,22 @@
     </header>
 
     <div class="live-status">
-        <span class="dot"></span> Sinkronisasi Otomatis (Setiap 5 Detik)
+        <span class="dot"></span> Sinkronisasi Stabil Aktif
     </div>
 
     <input type="text" id="searchInput" class="search-box" placeholder="Cari aset..." onkeyup="filterData()">
 
-    <div id="loader">Mencari data terbaru...</div>
+    <div id="loader">Sinkronisasi data...</div>
     <div id="assetList" class="asset-list"></div>
 </div>
 
 <script>
     const baseCsvUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTmt4KLlhB5NE6FVkz7XNEJ6Gi0rIzk0sROTWUINXl9w3ZBqW0oGbT1mnpf695F7RlUXpnOcAA10kQd/pub?gid=0&single=true&output=csv';
-    let currentDataHash = "";
+    let localDataStore = []; // Penyimpanan data lokal agar tidak hilang mendadak
 
     async function syncData() {
         try {
-            // Bypass cache agar selalu ambil yang paling baru dari server Google
-            const freshUrl = `${baseCsvUrl}&cache_buster=${new Date().getTime()}`;
+            const freshUrl = `${baseCsvUrl}&t=${new Date().getTime()}`;
             const response = await fetch(freshUrl, { cache: "no-store" });
             const csvText = await response.text();
             
@@ -130,26 +122,30 @@
                 header: true,
                 skipEmptyLines: true,
                 complete: function(results) {
-                    const newDataStr = JSON.stringify(results.data);
+                    const newData = results.data;
                     
-                    // Hanya update layar jika data di Google Sheet benar-benar berubah
-                    if (currentDataHash !== newDataStr) {
-                        currentDataHash = newDataStr;
-                        renderCards(results.data);
+                    // Validasi: Jangan hapus tampilan jika data yang datang dari Google Sheets kosong (error server)
+                    // Tapi tetap izinkan update jika datanya valid dan ada isinya
+                    if (newData && newData.length > 0) {
+                        localDataStore = newData;
+                        renderCards(localDataStore);
+                        document.getElementById('loader').style.display = 'none';
                     }
-                    document.getElementById('loader').style.display = 'none';
                 }
             });
         } catch (e) {
-            console.log("Menunggu koneksi...");
+            console.warn("Koneksi tidak stabil, menggunakan data terakhir...");
         }
     }
 
     function renderCards(data) {
         const container = document.getElementById('assetList');
         const query = document.getElementById('searchInput').value.toLowerCase();
-        container.innerHTML = '';
         
+        // Simpan posisi scroll sebelum update
+        const scrollPos = window.scrollY;
+        
+        container.innerHTML = '';
         data.forEach(item => {
             const nama = item['Konten'] || Object.values(item)[0];
             if(nama && nama.trim() !== "" && nama.toLowerCase().includes(query)) {
@@ -171,14 +167,12 @@
     }
 
     function filterData() {
-        syncData(); 
+        renderCards(localDataStore);
     }
 
-    // Jalankan sinkronisasi pertama kali
     syncData();
-
-    // Cek perubahan data setiap 5 DETIK
-    setInterval(syncData, 5000);
+    // Sinkronisasi setiap 10 detik agar server Google tidak kelelahan (mencegah data hilang)
+    setInterval(syncData, 10000);
 </script>
 
 </body>
