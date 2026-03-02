@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>NL Asset Dashboard</title>
+    <title>NL Asset Dashboard - Realtime</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
     <style>
         :root {
@@ -30,10 +30,26 @@
             padding: 20px 0;
             text-align: center;
             border-bottom: 1px solid #334155;
-            margin-bottom: 20px;
+            margin-bottom: 15px;
         }
 
         header h1 { margin: 0; font-size: 20px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
+
+        .live-status {
+            font-size: 11px;
+            color: #22c55e;
+            text-align: center;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: rgba(34, 197, 94, 0.1);
+            padding: 5px;
+            border-radius: 20px;
+        }
+        .dot { width: 8px; height: 8px; background: #22c55e; border-radius: 50%; animation: blink 0.8s infinite; }
+        @keyframes blink { 0% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.8); } 100% { opacity: 1; transform: scale(1); } }
 
         .search-box {
             width: 100%;
@@ -46,56 +62,40 @@
             font-size: 16px;
             outline: none;
         }
-        .search-box:focus { border-color: var(--accent); }
 
-        .asset-list { display: grid; gap: 10px; }
+        .asset-list { display: grid; gap: 12px; }
 
         .asset-card {
             background: var(--card-bg);
-            padding: 15px;
+            padding: 16px;
             border-radius: 12px;
-            border-left: 4px solid var(--accent);
-            animation: fadeIn 0.5s ease;
+            border-left: 5px solid var(--accent);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            animation: slideIn 0.3s ease;
         }
 
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
         }
 
         .card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        .asset-name { font-weight: bold; font-size: 16px; color: #fff; }
+        .asset-date { font-size: 11px; color: var(--text-secondary); }
 
-        .asset-name { font-weight: bold; font-size: 15px; flex: 1; padding-right: 10px; }
-        
-        .asset-date { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
-
-        .badges { display: flex; gap: 6px; }
-
+        .badges { display: flex; gap: 8px; }
         .badge {
             font-size: 10px;
-            padding: 3px 8px;
-            border-radius: 4px;
+            padding: 4px 10px;
+            border-radius: 5px;
             background: #334155;
             color: #cbd5e1;
             font-weight: 600;
+            text-transform: uppercase;
         }
+        .badge-type { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
 
-        .badge-important { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
-
-        .loading { text-align: center; padding: 40px; color: var(--text-secondary); font-size: 14px; }
-        
-        .live-indicator {
-            font-size: 10px;
-            color: #22c55e;
-            text-align: center;
-            margin-bottom: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 5px;
-        }
-        .dot { width: 6px; height: 6px; background: #22c55e; border-radius: 50%; animation: blink 1s infinite; }
-        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+        #loader { text-align: center; padding: 30px; color: var(--text-secondary); font-size: 14px; }
     </style>
 </head>
 <body>
@@ -105,61 +105,63 @@
         <h1>Daftar Asset Konten NL</h1>
     </header>
 
-    <div class="live-indicator"><span class="dot"></span> Sistem Update Otomatis Aktif</div>
+    <div class="live-status">
+        <span class="dot"></span> Sinkronisasi Otomatis (Setiap 5 Detik)
+    </div>
 
-    <input type="text" id="searchInput" class="search-box" placeholder="Cari nama aset..." onkeyup="filterData()">
+    <input type="text" id="searchInput" class="search-box" placeholder="Cari aset..." onkeyup="filterData()">
 
-    <div id="loader" class="loading">Menghubungkan ke database...</div>
-
+    <div id="loader">Mencari data terbaru...</div>
     <div id="assetList" class="asset-list"></div>
 </div>
 
 <script>
-    // Link CSV dari Google Sheets Anda
     const baseCsvUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTmt4KLlhB5NE6FVkz7XNEJ6Gi0rIzk0sROTWUINXl9w3ZBqW0oGbT1mnpf695F7RlUXpnOcAA10kQd/pub?gid=0&single=true&output=csv';
-    let allData = [];
+    let currentDataHash = "";
 
-    async function loadData(isSilent = false) {
+    async function syncData() {
         try {
-            // Menambahkan timestamp agar browser selalu mengambil data terbaru tanpa cache
-            const fetchUrl = baseCsvUrl + '&t=' + new Date().getTime();
-            const response = await fetch(fetchUrl, { cache: "no-cache" });
+            // Bypass cache agar selalu ambil yang paling baru dari server Google
+            const freshUrl = `${baseCsvUrl}&cache_buster=${new Date().getTime()}`;
+            const response = await fetch(freshUrl, { cache: "no-store" });
             const csvText = await response.text();
             
             Papa.parse(csvText, {
                 header: true,
                 skipEmptyLines: true,
                 complete: function(results) {
-                    // Hanya update tampilan jika ada perubahan data agar tidak berkedip
-                    if (JSON.stringify(allData) !== JSON.stringify(results.data)) {
-                        allData = results.data;
-                        renderData(allData);
+                    const newDataStr = JSON.stringify(results.data);
+                    
+                    // Hanya update layar jika data di Google Sheet benar-benar berubah
+                    if (currentDataHash !== newDataStr) {
+                        currentDataHash = newDataStr;
+                        renderCards(results.data);
                     }
                     document.getElementById('loader').style.display = 'none';
                 }
             });
-        } catch (error) {
-            if(!isSilent) document.getElementById('loader').innerText = "Koneksi terputus, mencoba lagi...";
+        } catch (e) {
+            console.log("Menunggu koneksi...");
         }
     }
 
-    function renderData(data) {
+    function renderCards(data) {
         const container = document.getElementById('assetList');
         const query = document.getElementById('searchInput').value.toLowerCase();
         container.innerHTML = '';
         
         data.forEach(item => {
-            const konten = item['Konten'] || Object.values(item)[0];
-            if(konten && konten.trim() !== "" && konten.toLowerCase().includes(query)) {
+            const nama = item['Konten'] || Object.values(item)[0];
+            if(nama && nama.trim() !== "" && nama.toLowerCase().includes(query)) {
                 const card = document.createElement('div');
                 card.className = 'asset-card';
                 card.innerHTML = `
                     <div class="card-top">
-                        <div class="asset-name">${konten}</div>
-                        <div class="asset-date">${item['Tanggal postingan'] || ''}</div>
+                        <div class="asset-name">${nama}</div>
+                        <div class="asset-date">${item['Tanggal postingan'] || '-'}</div>
                     </div>
                     <div class="badges">
-                        <span class="badge badge-important">${item['Jenis'] || 'Aset'}</span>
+                        <span class="badge badge-type">${item['Jenis'] || 'Asset'}</span>
                         <span class="badge">${item['Status'] || 'Ready'}</span>
                     </div>
                 `;
@@ -169,16 +171,14 @@
     }
 
     function filterData() {
-        renderData(allData);
+        syncData(); 
     }
 
-    // Jalankan pertama kali
-    loadData();
+    // Jalankan sinkronisasi pertama kali
+    syncData();
 
-    // Jalankan otomatis setiap 30 detik tanpa refresh halaman
-    setInterval(() => {
-        loadData(true);
-    }, 30000); 
+    // Cek perubahan data setiap 5 DETIK
+    setInterval(syncData, 5000);
 </script>
 
 </body>
